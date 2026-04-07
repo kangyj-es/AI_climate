@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Climate Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;600&family=Noto+Sans+KR:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f0f6ff; --surface:#fff; --border:#dde8f5; --b2:#c3d6ed;
+  --text:#1e293b; --muted:#5a7090; --light:#f8faff;
+  --teal:#0891b2; --green:#059669; --amber:#d97706; --red:#dc2626; --blue:#1d4ed8; --purple:#7c3aed;
+  --mono:'Source Code Pro',monospace; --sans:'Noto Sans KR',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;display:flex;flex-direction:column;}
+
+/* HEADER */
+header{background:var(--surface);border-bottom:2px solid var(--border);padding:8px 18px;display:flex;align-items:center;gap:10px;flex-shrink:0;height:48px;}
+.h-icon{font-size:22px;}
+.h-title{font-size:15px;font-weight:700;}
+.h-sub{font-size:10.5px;color:var(--muted);}
+.h-stats{margin-left:auto;display:flex;gap:8px;align-items:center;}
+.hst{background:var(--light);border:1px solid var(--border);border-radius:7px;padding:4px 12px;text-align:center;}
+.hst-v{font-family:var(--mono);font-size:13px;font-weight:700;}
+.hst-l{font-size:9.5px;color:var(--muted);}
+.live{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--green);font-weight:700;}
+.ldot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* TABS */
+.tabs{background:var(--surface);border-bottom:1px solid var(--border);padding:5px 18px;display:flex;gap:5px;flex-shrink:0;height:36px;align-items:center;overflow-x:auto;}
+.tab{padding:4px 12px;border:1px solid var(--border);border-radius:14px;font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer;background:transparent;white-space:nowrap;transition:all .15s;}
+.tab:hover{border-color:var(--teal);color:var(--teal);}
+.tab.active{background:var(--teal);border-color:var(--teal);color:#fff;}
+
+/* MAIN GRID */
+.main{display:grid;grid-template-columns:1fr 348px;flex:1;overflow:hidden;}
+
+/* MAP */
+.map-area{position:relative;overflow:hidden;}
+#wmap{width:100%;height:100%;display:block;cursor:default;}
+
+/* SVG country styles */
+.land{fill:#c8ddf0;stroke:#8ab0d8;stroke-width:.6;transition:fill .18s;}
+.clickable{cursor:pointer;}
+.clickable:hover{fill:#5fa3d0;filter:drop-shadow(0 0 3px rgba(14,165,233,.5));}
+.sel{fill:#1d4ed8 !important;stroke:#1e40af;stroke-width:1.2;filter:drop-shadow(0 0 5px rgba(29,78,216,.5));}
+.sev-l{fill:#bbf7d0;}  /* low */
+.sev-m{fill:#fde68a;}  /* medium */
+.sev-h{fill:#fca5a5;}  /* high */
+.sev-c{fill:#f87171;}  /* critical */
+.sev-l.clickable:hover,.sev-m.clickable:hover,.sev-h.clickable:hover,.sev-c.clickable:hover{filter:brightness(.88);}
+
+.map-legend{position:absolute;bottom:10px;left:12px;background:rgba(255,255,255,.93);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:11px;}
+.lrow{display:flex;align-items:center;gap:6px;margin-bottom:3px;}
+.lrow:last-child{margin-bottom:0;}
+.ldot2{width:11px;height:11px;border-radius:2px;}
+.map-tip{position:absolute;background:rgba(30,41,59,.9);color:#fff;padding:5px 10px;border-radius:5px;font-size:11px;pointer-events:none;display:none;white-space:nowrap;z-index:20;}
+.rl{font-size:10px;fill:#7090b0;pointer-events:none;font-family:'Noto Sans KR',sans-serif;}
+
+/* SIDEBAR */
+.side{background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.sdh{padding:12px 16px 8px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.cn{font-size:15px;font-weight:700;}
+.cm{font-size:11px;color:var(--muted);margin-top:2px;}
+.sdb{flex:1;overflow-y:auto;padding:12px 16px;}
+.sdb::-webkit-scrollbar{width:4px;}
+.sdb::-webkit-scrollbar-thumb{background:var(--border);}
+
+/* KPI */
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:12px;}
+.kbox{border:1px solid var(--border);border-radius:7px;padding:8px 10px;background:var(--light);}
+.kv{font-family:var(--mono);font-size:17px;font-weight:700;}
+.kl{font-size:10px;color:var(--muted);margin-top:2px;}
+
+/* Tags */
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;}
+.tag{padding:2px 9px;border-radius:12px;font-size:11px;font-weight:600;border:1px solid;}
+.tr{color:var(--red);border-color:#fca5a5;background:#fff1f1;}
+.ta{color:var(--amber);border-color:#fde68a;background:#fffbeb;}
+.tg{color:var(--green);border-color:#a7f3d0;background:#f0fdf4;}
+.tb{color:var(--teal);border-color:#a5f3fc;background:#ecfeff;}
+
+/* Section */
+.sec{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border);}
+.chart-sm{height:130px;position:relative;margin-bottom:12px;}
+
+/* Events */
+.evl{margin-bottom:12px;}
+.evrow{display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;}
+.evrow:last-child{border-bottom:none;}
+.eico{font-size:15px;flex-shrink:0;}
+.en{font-weight:700;display:block;margin-bottom:1px;}
+.em{color:var(--muted);font-size:10.5px;}
+
+/* Gauge */
+.grow{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:3px;}
+.gbar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:8px;}
+.gf{height:100%;border-radius:3px;transition:width .5s cubic-bezier(.4,0,.2,1);}
+
+/* Sources */
+.srcbox{background:var(--light);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:10.5px;color:var(--muted);line-height:1.75;margin-bottom:10px;}
+
+.prompt{text-align:center;padding:30px 20px;color:var(--muted);font-size:13px;line-height:2;}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="h-icon">🌍</span>
+  <div>
+    <div class="h-title">Global Climate Dashboard — 세계 이상기후 모니터링</div>
+    <div class="h-sub">지도의 국가·지역을 클릭하면 기후 데이터와 주요 이상기후 사례가 표시됩니다</div>
+  </div>
+  <div class="h-stats">
+    <div class="hst"><div class="hst-v" style="color:var(--red)">+1.2°C</div><div class="hst-l">전지구 기온 이상</div></div>
+    <div class="hst"><div class="hst-v" style="color:var(--amber)">424ppm</div><div class="hst-l">대기 CO₂ (2024)</div></div>
+    <div class="hst"><div class="hst-v" style="color:var(--teal)">3.7mm</div><div class="hst-l">연간 해수면 상승</div></div>
+    <div class="hst"><div class="hst-v" style="color:var(--purple)">1.18m</div><div class="hst-l">2100년 상승 예측</div></div>
+    <div class="live"><div class="ldot"></div>LIVE</div>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="filterTab('all',this)">🌐 전체</button>
+  <button class="tab" onclick="filterTab('drought',this)">🌵 가뭄</button>
+  <button class="tab" onclick="filterTab('flood',this)">🌊 홍수</button>
+  <button class="tab" onclick="filterTab('wildfire',this)">🔥 산불</button>
+  <button class="tab" onclick="filterTab('heatwave',this)">🌡️ 폭염</button>
+  <button class="tab" onclick="filterTab('typhoon',this)">🌀 태풍</button>
+  <button class="tab" onclick="filterTab('arctic',this)">🧊 빙하</button>
+</div>
+
+<div class="main">
+  <!-- ══ MAP ══ -->
+  <div class="map-area">
+    <!--
+      Projection: x=(lon+180)/360*960, y=(90-lat)/180*500
+      Shorthand: x=(lon+180)*2.667, y=(90-lat)*2.778
+    -->
+    <svg id="wmap" viewBox="0 0 960 500" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+      <rect width="960" height="500" fill="#cce0f5"/>
+      <!-- grid -->
+      <g stroke="#aac8e8" stroke-width=".4" opacity=".5">
+        <line x1="0" y1="111" x2="960" y2="111"/><!-- equator-ish 50N -->
+        <line x1="0" y1="222" x2="960" y2="222"/><!-- 10N -->
+        <line x1="0" y1="250" x2="960" y2="250"/><!-- equator -->
+        <line x1="0" y1="333" x2="960" y2="333"/><!-- 30S -->
+        <line x1="240" y1="0" x2="240" y2="500"/>
+        <line x1="480" y1="0" x2="480" y2="500"/>
+        <line x1="720" y1="0" x2="720" y2="500"/>
+      </g>
+
+      <!-- ═══ NORTH AMERICA ═══ -->
+      <!-- Alaska -->
+      <path data-key="arctic" class="land clickable sev-l"
+        d="M22,68 L42,55 L68,50 L85,55 L88,62 L80,72 L62,78 L38,78 L22,68Z"/>
+      <!-- Canada -->
+      <path data-key="arctic" class="land clickable sev-l"
+        d="M68,50 L100,40 L148,32 L200,26 L250,22 L300,18 L340,18 L380,22 L415,28 L430,42 L425,58 L408,72 L388,82 L360,92 L338,108 L305,114 L275,112 L242,110 L200,110 L155,116 L128,112 L95,106 L72,98 L60,84 L62,65Z"/>
+      <text class="rl" x="220" y="68" text-anchor="middle">캐나다</text>
+      <!-- Greenland -->
+      <path data-key="arctic" class="land clickable sev-c"
+        d="M355,22 L385,18 L412,16 L435,22 L445,36 L442,55 L432,68 L418,78 L400,82 L380,78 L362,68 L350,52 L348,35Z"/>
+      <text class="rl" x="396" y="52" text-anchor="middle">그린란드</text>
+      <!-- USA (continental) - recognizable shape -->
+      <path id="p_usa" data-key="usa" class="land clickable sev-h"
+        d="M72,98 L95,106 L128,112 L155,116 L200,110 L242,110 L275,112 L305,114 L322,116 L326,124 L322,135 L316,148 L308,160 L295,172 L278,181 L255,186 L228,188 L200,186 L172,182 L148,175 L118,168 L92,158 L76,148 L68,135 L68,118Z"/>
+      <text class="rl" x="200" y="148" text-anchor="middle">미국</text>
+      <!-- Mexico -->
+      <path data-key="usa" class="land clickable sev-m"
+        d="M76,148 L92,158 L118,168 L145,175 L162,182 L175,198 L170,215 L155,232 L135,238 L112,235 L90,222 L75,205 L68,188Z"/>
+      <text class="rl" x="118" y="200" text-anchor="middle">멕시코</text>
+      <!-- Colombia/Venezuela -->
+      <path data-key="amazon" class="land clickable sev-m"
+        d="M162,248 L200,240 L232,238 L255,242 L268,255 L262,268 L242,275 L218,272 L195,262 L175,255Z"/>
+      <!-- Brazil/Amazon -->
+      <path id="p_amazon" data-key="amazon" class="land clickable sev-c"
+        d="M165,268 L195,262 L218,272 L242,275 L270,272 L305,268 L338,265 L365,270 L378,285 L375,308 L360,328 L340,348 L315,362 L285,368 L258,365 L232,355 L210,338 L192,318 L175,295 L162,278Z"/>
+      <text class="rl" x="270" y="318" text-anchor="middle">브라질·아마존</text>
+      <!-- Argentina/Chile -->
+      <path data-key="amazon" class="land clickable sev-m"
+        d="M225,355 L255,365 L282,368 L295,378 L292,402 L280,428 L262,448 L242,455 L222,448 L212,428 L210,402 L215,375Z"/>
+      <text class="rl" x="252" y="412" text-anchor="middle">남미 남부</text>
+
+      <!-- ═══ EUROPE ═══ -->
+      <!-- Iceland -->
+      <path data-key="arctic" class="land clickable sev-l"
+        d="M408,82 L428,78 L440,82 L440,90 L430,96 L414,95 L406,88Z"/>
+      <text class="rl" x="423" y="91" text-anchor="middle">아이슬란드</text>
+      <!-- UK -->
+      <path id="p_uk" data-key="europe" class="land clickable sev-h"
+        d="M446,104 L458,100 L465,106 L464,116 L456,122 L446,118 L440,112Z"/>
+      <text class="rl" x="453" y="114" text-anchor="middle">영국</text>
+      <!-- Ireland -->
+      <path data-key="europe" class="land clickable sev-l"
+        d="M430,108 L442,104 L447,110 L445,118 L434,118 L426,112Z"/>
+      <!-- Scandinavia -->
+      <path data-key="arctic" class="land clickable sev-l"
+        d="M455,75 L470,65 L488,62 L506,65 L518,72 L520,84 L515,95 L505,103 L488,106 L472,105 L458,100 L452,90 L453,80Z"/>
+      <text class="rl" x="486" y="88" text-anchor="middle">스칸디나비아</text>
+      <!-- Portugal+Spain -->
+      <path id="p_iberia" data-key="europe" class="land clickable sev-h"
+        d="M420,148 L438,146 L452,146 L465,150 L470,160 L468,172 L455,180 L438,182 L424,175 L416,162 L416,152Z"/>
+      <text class="rl" x="443" y="165" text-anchor="middle">스페인</text>
+      <!-- France -->
+      <path id="p_france" data-key="europe" class="land clickable sev-h"
+        d="M440,118 L458,118 L475,116 L490,120 L494,130 L490,142 L480,150 L465,152 L452,148 L440,140 L435,128Z"/>
+      <text class="rl" x="465" y="136" text-anchor="middle">프랑스</text>
+      <!-- Germany+Benelux -->
+      <path data-key="europe" class="land clickable sev-m"
+        d="M472,105 L500,104 L520,108 L528,118 L524,128 L515,136 L498,138 L480,132 L470,122 L468,112Z"/>
+      <!-- Italy -->
+      <path data-key="europe" class="land clickable sev-h"
+        d="M488,132 L502,128 L514,132 L518,144 L516,158 L508,172 L498,168 L490,156 L486,144Z"/>
+      <!-- Balkans/Eastern Europe -->
+      <path data-key="europe" class="land clickable sev-m"
+        d="M508,128 L530,122 L548,124 L555,135 L548,148 L532,156 L516,154 L506,144 L505,132Z"/>
+      <!-- Poland/Baltic -->
+      <path data-key="europe" class="land clickable sev-l"
+        d="M514,106 L542,102 L565,102 L575,110 L570,120 L555,126 L534,128 L516,125 L508,116Z"/>
+      <text class="rl" x="490" y="110" text-anchor="middle">유럽</text>
+
+      <!-- ═══ RUSSIA ═══ -->
+      <path id="p_russia" data-key="arctic" class="land clickable sev-l"
+        d="M462,22 L550,15 L645,12 L738,10 L815,12 L862,18 L880,30 L878,52 L862,70 L840,84 L812,92 L778,98 L742,102 L705,104 L668,104 L635,105 L600,104 L568,105 L542,106 L524,100 L518,88 L515,70 L510,52 L504,35 L486,24Z"/>
+      <text class="rl" x="680" y="62" text-anchor="middle">러시아 (시베리아)</text>
+
+      <!-- ═══ MIDDLE EAST & CENTRAL ASIA ═══ -->
+      <!-- Turkey -->
+      <path data-key="africa" class="land clickable sev-m"
+        d="M542,128 L580,124 L618,124 L632,128 L636,138 L625,150 L598,154 L572,153 L546,150 L535,142Z"/>
+      <!-- Middle East -->
+      <path id="p_mideast" data-key="africa" class="land clickable sev-h"
+        d="M546,150 L598,154 L632,148 L648,155 L652,170 L644,188 L628,202 L604,208 L580,208 L555,198 L540,183 L533,166Z"/>
+      <text class="rl" x="592" y="180" text-anchor="middle">중동</text>
+      <!-- Central Asia (Kazakhstan etc) -->
+      <path data-key="arctic" class="land clickable sev-l"
+        d="M542,106 L600,102 L645,100 L685,98 L718,100 L730,110 L720,120 L698,128 L665,132 L628,133 L598,133 L572,134 L546,135 L534,128 L535,116Z"/>
+      <!-- Iran/Afghanistan/Pakistan -->
+      <path data-key="africa" class="land clickable sev-m"
+        d="M548,150 L598,154 L632,148 L662,150 L685,155 L695,168 L688,182 L670,190 L645,194 L615,192 L585,188 L558,180 L540,166Z"/>
+
+      <!-- ═══ SOUTH ASIA ═══ -->
+      <!-- India - recognizable triangle shape -->
+      <path id="p_india" data-key="india" class="land clickable sev-c"
+        d="M646,133 L680,128 L708,130 L725,138 L736,150 L740,165 L742,180 L740,198 L730,216 L716,230 L698,240 L678,244 L658,238 L638,224 L622,208 L612,190 L608,172 L608,156 L615,143Z"/>
+      <text class="rl" x="676" y="188" text-anchor="middle">인도</text>
+      <!-- Pakistan part (merged above) -->
+
+      <!-- ═══ EAST ASIA ═══ -->
+      <!-- Mongolia -->
+      <path data-key="arctic" class="land clickable sev-l"
+        d="M640,102 L688,99 L738,97 L782,99 L808,106 L815,116 L800,124 L765,128 L725,130 L688,130 L655,128 L638,120 L635,110Z"/>
+      <!-- China - recognizable shape -->
+      <path id="p_china" data-key="china" class="land clickable sev-h"
+        d="M638,120 L655,128 L688,130 L725,130 L765,128 L800,124 L825,128 L842,138 L848,152 L840,168 L825,180 L808,192 L782,200 L755,205 L726,205 L698,200 L673,192 L654,180 L642,165 L635,150 L632,136Z"/>
+      <text class="rl" x="742" y="165" text-anchor="middle">중국</text>
+      <!-- Korea -->
+      <path id="p_korea" data-key="korea" class="land clickable sev-m"
+        d="M840,140 L858,138 L866,144 L865,156 L855,164 L842,162 L834,154 L834,146Z"/>
+      <text class="rl" x="850" y="156" text-anchor="middle">한국</text>
+      <!-- Japan (Honshu) -->
+      <path id="p_japan" data-key="korea" class="land clickable sev-l"
+        d="M862,128 L879,125 L890,130 L892,142 L882,152 L868,155 L857,148 L854,138Z"/>
+      <text class="rl" x="875" y="143" text-anchor="middle">일본</text>
+      <!-- Southeast Asia -->
+      <path id="p_sea" data-key="india" class="land clickable sev-h"
+        d="M730,198 L765,195 L785,200 L798,212 L795,228 L780,238 L758,243 L735,238 L718,226 L712,212Z"/>
+      <text class="rl" x="756" y="222" text-anchor="middle">동남아</text>
+      <!-- Indonesia -->
+      <path data-key="india" class="land clickable sev-h"
+        d="M720,250 L762,246 L805,244 L840,248 L858,258 L840,265 L805,268 L762,268 L722,262Z"/>
+
+      <!-- ═══ AFRICA ═══ -->
+      <!-- North Africa -->
+      <path id="p_nafrica" data-key="africa" class="land clickable sev-c"
+        d="M428,165 L460,158 L500,152 L542,148 L560,155 L560,168 L550,188 L542,212 L534,238 L526,262 L514,278 L498,285 L476,282 L455,272 L435,254 L422,232 L418,205 L422,182Z"/>
+      <text class="rl" x="486" y="218" text-anchor="middle">북아프리카</text>
+      <!-- West Africa -->
+      <path data-key="africa" class="land clickable sev-c"
+        d="M418,232 L435,254 L455,272 L476,282 L496,285 L510,298 L508,315 L495,325 L475,328 L455,320 L435,305 L420,285 L408,262 L408,242Z"/>
+      <!-- Central+East Africa -->
+      <path data-key="africa" class="land clickable sev-c"
+        d="M514,278 L526,262 L534,238 L542,215 L556,218 L578,222 L605,222 L628,228 L642,245 L645,265 L635,290 L618,312 L598,328 L574,338 L550,338 L528,330 L515,315 L510,298Z"/>
+      <text class="rl" x="575" y="280" text-anchor="middle">동아프리카</text>
+      <!-- Southern Africa -->
+      <path id="p_africa" data-key="africa" class="land clickable sev-h"
+        d="M425,302 L452,320 L475,328 L498,328 L520,332 L548,338 L575,340 L598,330 L615,316 L622,300 L625,320 L618,345 L600,368 L575,385 L550,392 L522,390 L495,382 L468,365 L448,345 L432,322Z"/>
+      <text class="rl" x="515" y="362" text-anchor="middle">사하라 이남 아프리카</text>
+      <!-- Madagascar -->
+      <path data-key="africa" class="land clickable sev-m"
+        d="M618,308 L630,302 L640,308 L642,325 L635,342 L622,348 L610,340 L605,322Z"/>
+
+      <!-- ═══ AUSTRALIA ═══ -->
+      <!-- Use correct coordinates: lon 114-153, lat -10 to -39 -->
+      <path id="p_australia" data-key="australia" class="land clickable sev-c"
+        d="M822,278 L865,272 L908,275 L935,290 L944,312 L945,335 L936,358 L919,378 L895,390 L865,398 L835,398 L804,388 L780,372 L765,350 L758,325 L762,302 L778,288Z"/>
+      <text class="rl" x="856" y="340" text-anchor="middle">호주</text>
+      <!-- New Zealand -->
+      <path data-key="australia" class="land clickable sev-l"
+        d="M946,358 L960,352 L965,362 L960,375 L950,380 L940,374Z"/>
+
+      <!-- Ocean labels -->
+      <text font-size="13" fill="#90b8d8" x="480" y="20" text-anchor="middle" font-family="Noto Sans KR,sans-serif" pointer-events="none">북극해</text>
+      <text font-size="11" fill="#90b8d8" x="120" y="260" text-anchor="middle" font-family="Noto Sans KR,sans-serif" pointer-events="none" transform="rotate(-30,120,260)">태평양</text>
+      <text font-size="11" fill="#90b8d8" x="400" y="295" text-anchor="middle" font-family="Noto Sans KR,sans-serif" pointer-events="none">대서양</text>
+      <text font-size="11" fill="#90b8d8" x="760" y="295" text-anchor="middle" font-family="Noto Sans KR,sans-serif" pointer-events="none">인도양</text>
+      <text font-size="11" fill="#90b8d8" x="480" y="488" text-anchor="middle" font-family="Noto Sans KR,sans-serif" pointer-events="none">남극해</text>
+    </svg>
+
+    <div class="map-legend">
+      <div style="font-size:10.5px;font-weight:700;color:var(--muted);margin-bottom:4px">기후 위험 수준</div>
+      <div class="lrow"><div class="ldot2" style="background:#bbf7d0"></div><span>낮음</span></div>
+      <div class="lrow"><div class="ldot2" style="background:#fde68a"></div><span>중간</span></div>
+      <div class="lrow"><div class="ldot2" style="background:#fca5a5"></div><span>높음</span></div>
+      <div class="lrow"><div class="ldot2" style="background:#f87171"></div><span>심각</span></div>
+    </div>
+    <div class="map-tip" id="mapTip"></div>
+  </div>
+
+  <!-- ══ SIDEBAR ══ -->
+  <div class="side">
+    <div class="sdh">
+      <div class="cn" id="ctryName">지역을 클릭하세요</div>
+      <div class="cm" id="ctryMeta">Click a region on the map</div>
+    </div>
+    <div class="sdb" id="sideBody">
+      <div class="prompt">🌍<br>지도의 색상 지역을 클릭하면<br>해당 지역의 기후 데이터가 표시됩니다.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DATA ────────────────────────────────────────────────────────────
+const DATA={
+  korea:{
+    name:"대한민국 (South Korea)",meta:"동아시아 · 한반도",
+    alerts:["heatwave","flood","typhoon"],
+    kpi:[{v:"+1.8°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+2.5mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"31일",l:"폭염 일수 (2024)",c:"var(--amber)"},{v:"417ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🌡️",n:"2024년 기록적 폭염",m:"서울 38.1°C · 31일 폭염경보 · 온열질환자 2,821명"},{i:"🌧️",n:"2022년 강남 집중호우",m:"동작구 141.5mm/h · 115년 만의 기록 · 반지하 침수"},{i:"🌀",n:"2023년 태풍 카눈",m:"한반도 직접 상륙 · 9개 시·도 강풍·호우 피해"},{i:"🔥",n:"2022년 동해안 대형산불",m:"강릉·동해 2만ha 소실 · 역대 최대 산불"}],
+    gauges:[{l:"폭염 위험",v:72,c:"#dc2626"},{l:"홍수 위험",v:65,c:"#2563eb"},{l:"가뭄 위험",v:38,c:"#d97706"}],
+    td:[-0.6,-0.4,-0.2,0.1,0.2,0.5,0.8,1.0,1.2,1.4,1.6,1.8],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"기상청(KMA) · 국립기상과학원 · IPCC AR6 한반도 챕터",alerts_arr:["heatwave","flood","typhoon"]
+  },
+  china:{
+    name:"중국 (China)",meta:"동아시아 · 세계 최대 배출국",
+    alerts:["flood","heatwave","drought"],
+    kpi:[{v:"+1.4°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+3.9mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"42일",l:"극한 기상 일수",c:"var(--amber)"},{v:"430ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🌊",n:"2023년 화베이 홍수",m:"베이징 140년 만의 기록 강수 · 131명 사망"},{i:"🌡️",n:"2023년 신장 52.2°C",m:"중국 역대 최고 기온 · 3주 이상 45°C 지속"},{i:"🌵",n:"황허 유역 장기 가뭄",m:"30년째 유량 감소 · 수자원·농업 위기"},{i:"💨",n:"황사·모래폭풍 악화",m:"고비사막 확장으로 봄철 황사 강도 증가"}],
+    gauges:[{l:"홍수 위험",v:82,c:"#2563eb"},{l:"폭염 위험",v:75,c:"#dc2626"},{l:"가뭄 위험",v:68,c:"#d97706"}],
+    td:[-0.5,-0.3,-0.1,0.1,0.3,0.6,0.9,1.0,1.1,1.2,1.4,1.4],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"중국기상국(CMA) · 국가기후센터 · 중국과학원",alerts_arr:["flood","heatwave","drought"]
+  },
+  india:{
+    name:"인도 (India)",meta:"남아시아 · 기후 취약 최대국",
+    alerts:["heatwave","flood","drought"],
+    kpi:[{v:"+1.6°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+3.3mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"58일",l:"극한 기상 일수",c:"var(--amber)"},{v:"422ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🌡️",n:"2024년 뉴델리 52.9°C",m:"인도 역대 최고 기온 · 폭염 관련 사망 수백명"},{i:"🌊",n:"2023년 몬순 극단화",m:"사이클론 빕고이 서인도 강타 · 강수 패턴 극단화"},{i:"🌵",n:"마라타와다 장기 가뭄",m:"5년 연속 강수 부족 · 수백만명 이주민 발생"},{i:"🌊",n:"해안 침수 위기",m:"뭄바이·콜카타 2050년 부분 침수 예측 (IPCC)"}],
+    gauges:[{l:"폭염 위험",v:94,c:"#dc2626"},{l:"홍수 위험",v:78,c:"#2563eb"},{l:"가뭄 위험",v:72,c:"#d97706"}],
+    td:[-0.4,-0.2,0.1,0.3,0.5,0.7,1.0,1.2,1.3,1.4,1.5,1.6],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"인도기상청(IMD) · IPCC AR6 남아시아 챕터 · WMO",alerts_arr:["heatwave","flood","drought"]
+  },
+  usa:{
+    name:"미국 (United States)",meta:"북아메리카 · 세계 2위 배출국",
+    alerts:["wildfire","flood","drought","heatwave"],
+    kpi:[{v:"+1.3°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+4.0mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"29일",l:"극한 기상 일수",c:"var(--amber)"},{v:"420ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🔥",n:"캘리포니아 대형산불",m:"2020년 400만ha 소실 · 역대 최대 · 매년 반복"},{i:"🌀",n:"허리케인 이달리아",m:"2023 플로리다 카테고리3 상륙 · 100억달러 피해"},{i:"🌵",n:"서부 메가드라우트",m:"20년 가뭄 지속 · 콜로라도강 수위 역대 최저"},{i:"❄️",n:"극소용돌이 붕괴 한파",m:"2021년 텍사스 -18°C · 215명 사망"}],
+    gauges:[{l:"산불 위험",v:88,c:"#f97316"},{l:"허리케인",v:72,c:"#7c3aed"},{l:"가뭄 위험",v:79,c:"#d97706"}],
+    td:[-0.3,-0.1,0.2,0.5,0.4,0.6,0.8,0.9,1.0,1.1,1.2,1.3],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"NOAA NCEI · NASA GISS · IPCC AR6 북미 챕터",alerts_arr:["wildfire","flood","drought","heatwave"]
+  },
+  australia:{
+    name:"호주 (Australia)",meta:"오세아니아 · 기후변화 최전선",
+    alerts:["wildfire","drought","heatwave"],
+    kpi:[{v:"+1.9°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+3.1mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"44일",l:"폭염·극한 기상",c:"var(--amber)"},{v:"415ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🔥",n:"블랙 서머 산불(2019-20)",m:"1,860만ha 소실 · 야생동물 30억 마리 피해"},{i:"🌡️",n:"2023년 극한 폭염",m:"49.9°C 전국 평균 최고 · 50°C 이상 광역"},{i:"🪸",n:"그레이트 배리어 리프 백화",m:"2024년 역대 최대 규모 — 91% 백화 현상"},{i:"🌵",n:"퀸즐랜드 장기 가뭄",m:"엘니뇨 이후 강수 급감 · 농업 피해 확대"}],
+    gauges:[{l:"산불 위험",v:96,c:"#f97316"},{l:"폭염 위험",v:88,c:"#dc2626"},{l:"가뭄 위험",v:85,c:"#d97706"}],
+    td:[-0.2,0.1,0.5,0.9,0.7,1.1,1.4,1.5,1.6,1.7,1.8,1.9],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"호주기상청(BOM) · CSIRO 기후과학 · GBRMPA",alerts_arr:["wildfire","drought","heatwave"]
+  },
+  europe:{
+    name:"유럽 (Europe)",meta:"전지구 평균의 2배 속도 온난화",
+    alerts:["heatwave","wildfire","flood"],
+    kpi:[{v:"+2.1°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+3.5mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"38일",l:"극한 기상 일수",c:"var(--amber)"},{v:"422ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🌡️",n:"2023 남유럽 폭염",m:"그리스·이탈리아 47°C · 로도스 섬 산불 대피"},{i:"🔥",n:"그리스·스페인 산불",m:"2023년 50만ha 소실 · EU 역대 최대 산불"},{i:"🌊",n:"2021년 독일·벨기에 홍수",m:"아르강 범람 · 200명 이상 사망"},{i:"❄️",n:"알프스 빙하 급속 후퇴",m:"2022년 스위스 빙하 6% 소실 (단년 최고)"}],
+    gauges:[{l:"폭염 위험",v:82,c:"#dc2626"},{l:"산불 위험",v:74,c:"#f97316"},{l:"홍수 위험",v:61,c:"#2563eb"}],
+    td:[-0.4,0.0,0.3,0.8,0.6,1.0,1.3,1.5,1.7,1.9,2.0,2.1],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"코페르니쿠스 기후변화서비스(C3S) · ECMWF · EEA",alerts_arr:["heatwave","wildfire","flood"]
+  },
+  amazon:{
+    name:"아마존·남아메리카",meta:"지구의 허파 · 티핑포인트 위기",
+    alerts:["drought","wildfire","flood"],
+    kpi:[{v:"+1.5°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+2.8mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"52일",l:"극한 기상 일수",c:"var(--amber)"},{v:"418ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🌵",n:"2023년 역대 최악 가뭄",m:"아마조나스강 수위 역대 최저 · 어류 수천 마리 폐사"},{i:"🔥",n:"2023년 아마존 산불",m:"건기 산불 1만 건 이상 · 위성으로 광범위 연기 감지"},{i:"🌊",n:"2024년 페루·볼리비아 홍수",m:"엘니뇨→라니냐 전환 · 집중호우 · 200만명 피해"},{i:"🌿",n:"삼림 파괴 티핑포인트",m:"17% 소실 시 아마존 사바나화 시작 가능성 (Science)"}],
+    gauges:[{l:"가뭄 위험",v:90,c:"#d97706"},{l:"산불 위험",v:85,c:"#f97316"},{l:"생태 위기",v:92,c:"#dc2626"}],
+    td:[-0.3,-0.1,0.2,0.6,0.4,0.7,1.0,1.1,1.2,1.3,1.4,1.5],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"브라질 INPE 삼림 모니터링 · IPBES · Amazon Conservation Association",alerts_arr:["drought","wildfire","flood"]
+  },
+  africa:{
+    name:"사하라 이남 아프리카",meta:"가장 큰 기후 취약 지역",
+    alerts:["drought","flood","heatwave"],
+    kpi:[{v:"+1.7°C",l:"연평균 기온 이상",c:"var(--red)"},{v:"+4.2mm",l:"연간 해수면 상승",c:"var(--teal)"},{v:"61일",l:"극한 기상 일수",c:"var(--amber)"},{v:"412ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🌵",n:"아프리카의 뿔 5년 가뭄",m:"에티오피아·소말리아·케냐 수백만명 이주·기아"},{i:"🌊",n:"2023년 리비아 대홍수",m:"다르나 댐 붕괴 · 1만명 이상 사망·실종"},{i:"🌡️",n:"사헬 사막화 가속",m:"기온 상승 속도 전지구 평균의 약 1.5배"},{i:"🌊",n:"동아프리카 이상 강우",m:"2023~24년 기록적 홍수·사이클론 반복"}],
+    gauges:[{l:"가뭄·기아",v:91,c:"#d97706"},{l:"홍수 위험",v:70,c:"#2563eb"},{l:"생태 위기",v:80,c:"#dc2626"}],
+    td:[-0.5,-0.2,0.1,0.5,0.6,0.9,1.1,1.2,1.4,1.5,1.6,1.7],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"아프리카 기후정책센터(ACPC) · WMO 아프리카 · IPCC AR6",alerts_arr:["drought","flood","heatwave"]
+  },
+  arctic:{
+    name:"북극권 (Arctic Region)",meta:"전지구 온난화의 전초기지",
+    alerts:["arctic"],
+    kpi:[{v:"+3.8°C",l:"기온 이상 (전지구 4배)",c:"var(--red)"},{v:"−13%",l:"10년당 해빙 면적 감소",c:"var(--teal)"},{v:"280Gt",l:"그린란드 연간 빙하 손실",c:"var(--amber)"},{v:"424ppm",l:"대기 CO₂",c:"var(--purple)"}],
+    ev:[{i:"🧊",n:"해빙 면적 신기록",m:"2023년 9월 역대 최소 436만km² · 1979년 이래 최저"},{i:"🔥",n:"시베리아 북극 산불",m:"2020~2021년 역대 최대 규모 · CO₂ 대량 방출"},{i:"💧",n:"그린란드 빙하 융해 가속",m:"연간 280Gt 손실 · 해수면 0.8mm/년 기여"},{i:"⚡",n:"제트기류 약화",m:"한반도 이상 한파·폭염, 유럽 폭우의 근본 원인"}],
+    gauges:[{l:"빙하 소실",v:95,c:"#0891b2"},{l:"생태 위기",v:92,c:"#dc2626"},{l:"기후 피드백",v:88,c:"#7c3aed"}],
+    td:[0.5,0.8,1.2,1.8,1.6,2.0,2.5,2.8,3.0,3.3,3.5,3.8],tl:["'13","'14","'15","'16","'17","'18","'19","'20","'21","'22","'23","'24"],
+    src:"NSIDC 해빙 데이터 · NASA 그린란드 미션 · NOAA 북극 보고서",alerts_arr:["arctic"]
+  },
+};
+
+const ALERT_LABELS={
+  heatwave:{cls:"tr",txt:"🌡️ 폭염"},flood:{cls:"tb",txt:"🌊 홍수"},
+  wildfire:{cls:"tr",txt:"🔥 산불"},drought:{cls:"ta",txt:"🌵 가뭄"},
+  typhoon:{cls:"ta",txt:"🌀 태풍"},arctic:{cls:"tb",txt:"🧊 빙하"},
+};
+
+const tip=document.getElementById('mapTip');
+let selEl=null,activeChart=null;
+
+function setupRegion(el){
+  const key=el.dataset.key;
+  if(!DATA[key])return;
+  el.addEventListener('mouseenter',e=>{tip.style.display='block';tip.textContent=DATA[key].name;});
+  el.addEventListener('mousemove',e=>{
+    const r=document.getElementById('wmap').getBoundingClientRect();
+    tip.style.left=(e.clientX-r.left+12)+'px';tip.style.top=(e.clientY-r.top-28)+'px';
+  });
+  el.addEventListener('mouseleave',()=>tip.style.display='none');
+  el.addEventListener('click',()=>{
+    if(selEl)selEl.classList.remove('sel');
+    selEl=el;el.classList.add('sel');
+    showRegion(key);
+  });
+}
+document.querySelectorAll('[data-key]').forEach(setupRegion);
+
+function filterTab(type,btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('[data-key]').forEach(el=>{
+    const d=DATA[el.dataset.key];
+    if(!d){el.style.opacity='.4';return;}
+    if(type==='all'){el.style.opacity='1';return;}
+    el.style.opacity=d.alerts_arr&&d.alerts_arr.includes(type)?'1':'.2';
+  });
+}
+
+function showRegion(key){
+  const d=DATA[key];if(!d)return;
+  document.getElementById('ctryName').textContent=d.name;
+  document.getElementById('ctryMeta').textContent=d.meta;
+  if(activeChart){activeChart.destroy();activeChart=null;}
+  document.getElementById('sideBody').innerHTML=`
+    <div class="kgrid">${d.kpi.map(k=>`<div class="kbox"><div class="kv" style="color:${k.c}">${k.v}</div><div class="kl">${k.l}</div></div>`).join('')}</div>
+    <div class="tags">${(d.alerts_arr||[]).map(a=>`<span class="tag ${ALERT_LABELS[a].cls}">${ALERT_LABELS[a].txt}</span>`).join('')}</div>
+    <div class="sec">📈 기온 이상값 추이 (2013–2024)</div>
+    <div class="chart-sm"><canvas id="tChart"></canvas></div>
+    <div class="sec">⚠️ 위험 지수</div>
+    <div id="gaugeArea" style="margin-bottom:12px"></div>
+    <div class="sec">📰 주요 이상기후 사례</div>
+    <div class="evl">${d.ev.map(e=>`<div class="evrow"><span class="eico">${e.i}</span><div><span class="en">${e.n}</span><span class="em">${e.m}</span></div></div>`).join('')}</div>
+    <div class="sec">📚 데이터 출처</div>
+    <div class="srcbox"><b>지역 출처:</b> ${d.src}<br><b>공통:</b> IPCC AR6 (2021-22) · WMO State of Global Climate · NASA GISS · NOAA CPC</div>
+  `;
+  const ga=document.getElementById('gaugeArea');
+  d.gauges.forEach(g=>{
+    ga.innerHTML+=`<div class="grow"><span style="font-weight:600">${g.l}</span><span style="font-family:var(--mono);font-size:11px;color:${g.c};font-weight:700">${g.v}/100</span></div><div class="gbar"><div class="gf" style="width:0%;background:${g.c}" data-t="${g.v}"></div></div>`;
+  });
+  setTimeout(()=>document.querySelectorAll('.gf[data-t]').forEach(e=>e.style.width=e.dataset.t+'%'),60);
+
+  activeChart=new Chart(document.getElementById('tChart'),{
+    type:'line',
+    data:{labels:d.tl,datasets:[{data:d.td,borderColor:'#dc2626',backgroundColor:'rgba(220,38,38,.07)',borderWidth:2,pointRadius:3,pointBackgroundColor:'#dc2626',pointBorderColor:'#fff',pointBorderWidth:1.5,tension:0.4,fill:true}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const v=c.parsed.y;return ` ${v>=0?'+':''}${v.toFixed(1)}°C`;} }}},
+      scales:{x:{ticks:{color:'#64748b',font:{size:10}},grid:{color:'#f1f5f9'}},y:{ticks:{color:'#64748b',font:{size:10,family:'Source Code Pro'},callback:v=>(v>=0?'+':'')+v+'°C'},grid:{color:'#f1f5f9'}}}}
+  });
+}
+
+setTimeout(()=>{
+  const el=document.getElementById('p_korea');
+  if(el){el.classList.add('sel');selEl=el;}
+  showRegion('korea');
+},300);
+</script>
+</body>
+</html>
