@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>도시 온도 시뮬레이터</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;600&family=Noto+Sans+KR:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f1f5f9; --surface:#fff; --border:#e2e8f0; --b2:#cbd5e1;
+  --text:#1e293b; --muted:#64748b; --light:#f8fafc;
+  --green:#059669; --amber:#d97706; --red:#dc2626; --blue:#2563eb; --teal:#0891b2;
+  --mono:'Source Code Pro',monospace; --sans:'Noto Sans KR',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;display:flex;flex-direction:column;}
+
+/* HEADER */
+header{background:var(--surface);border-bottom:2px solid var(--border);padding:9px 20px;display:flex;align-items:center;gap:10px;flex-shrink:0;height:50px;}
+.h-icon{font-size:22px;}
+.h-title{font-size:16px;font-weight:700;}
+.h-sub{font-size:11px;color:var(--muted);}
+.h-badge{margin-left:auto;background:#ecfeff;border:1px solid var(--teal);color:var(--teal);font-family:var(--mono);font-size:10px;padding:3px 10px;border-radius:12px;}
+
+/* MAIN GRID: 3 columns */
+.main{display:grid;grid-template-columns:248px 1fr 290px;flex:1;gap:10px;padding:10px;overflow:hidden;}
+
+/* PANEL */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;}
+.ph{padding:7px 12px;border-bottom:1px solid var(--border);font-weight:700;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.ph .dot{width:7px;height:7px;border-radius:50%;}
+.pb{padding:10px 12px;flex:1;overflow:hidden;}
+
+/* ── LEFT COL ── */
+.left-col{display:flex;flex-direction:column;gap:8px;overflow:hidden;}
+
+/* SLIDERS */
+.sliders-panel{flex:1;overflow:hidden;}
+.sliders-panel .pb{overflow-y:auto;display:flex;flex-direction:column;gap:0;}
+
+.sg{padding:8px 0;border-bottom:1px solid var(--border);}
+.sg:last-of-type{border-bottom:none;}
+.sg-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;}
+.sg-name{font-size:12px;font-weight:600;}
+.sg-val{font-family:var(--mono);font-size:14px;font-weight:700;}
+.sg-desc{font-size:10.5px;color:var(--muted);margin-bottom:5px;line-height:1.4;}
+input[type=range]{-webkit-appearance:none;width:100%;height:5px;border-radius:3px;outline:none;cursor:pointer;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:pointer;transition:transform .15s;}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);}
+.sg-park .sg-val{color:var(--green);}
+.sg-park input{accent-color:var(--green);}
+.sg-asphalt .sg-val{color:var(--amber);}
+.sg-asphalt input{accent-color:var(--amber);}
+.sg-density .sg-val{color:var(--red);}
+.sg-density input{accent-color:var(--red);}
+.sg-albedo .sg-val{color:var(--blue);}
+.sg-albedo input{accent-color:var(--blue);}
+
+.reset-btn{width:100%;padding:7px;background:var(--light);border:1px solid var(--b2);border-radius:6px;color:var(--muted);font-size:12px;cursor:pointer;transition:all .2s;margin-top:6px;}
+.reset-btn:hover{background:var(--border);color:var(--text);}
+
+/* FORMULA panel (bottom of left col) */
+.formula-panel{flex-shrink:0;}
+.formula-panel .pb{padding:8px 10px;overflow-y:auto;max-height:200px;}
+.formula-tabs{display:flex;gap:4px;margin-bottom:7px;}
+.ftab{padding:3px 8px;border:1px solid var(--border);border-radius:4px;font-size:10px;cursor:pointer;background:transparent;color:var(--muted);transition:all .15s;}
+.ftab.active{background:var(--teal);border-color:var(--teal);color:#fff;}
+.ftab-content{display:none;}
+.ftab-content.show{display:block;}
+.fbox{background:var(--light);border-left:3px solid var(--teal);border-radius:4px;padding:7px 9px;margin-bottom:6px;}
+.fexpr{font-family:var(--mono);font-size:10.5px;color:var(--teal);line-height:1.7;margin-bottom:4px;}
+.fdesc{font-size:10.5px;color:var(--muted);line-height:1.5;}
+.frow{display:flex;gap:6px;font-size:10px;color:var(--muted);padding:2px 0;border-bottom:1px dashed var(--border);}
+.frow:last-child{border:none;}
+.fkey{font-family:var(--mono);font-weight:600;color:var(--text);min-width:78px;flex-shrink:0;}
+
+/* ── MID COL ── */
+.mid-col{display:flex;flex-direction:column;gap:8px;overflow:hidden;}
+.thermal-panel{flex:0 0 auto;}
+#thermalCanvas{width:100%;height:185px;display:block;}
+.zone-bar{display:flex;justify-content:space-between;padding:3px 2px 0;font-size:9.5px;color:var(--muted);font-family:var(--mono);}
+.chart-panel{flex:1;min-height:0;}
+.chart-panel .pb{height:100%;padding:8px 10px;}
+.chart-wrap{height:100%;position:relative;}
+
+/* ── RIGHT COL ── */
+.right-col{display:flex;flex-direction:column;gap:8px;overflow:hidden;}
+
+/* BIG METRIC */
+.big-panel .pb{padding:0 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:110px;}
+.big-num{font-family:var(--mono);font-size:54px;font-weight:700;line-height:1;transition:color .3s;}
+.big-unit{font-size:11px;color:var(--muted);margin-top:3px;}
+.big-lbl{font-size:10.5px;color:var(--muted);font-family:var(--mono);margin-top:4px;}
+
+/* KPI GRID */
+.kpi-panel .pb{padding:8px 10px;}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.kbox{border:1px solid var(--border);border-radius:7px;padding:8px 10px;background:var(--light);}
+.kval{font-family:var(--mono);font-size:16px;font-weight:700;}
+.klbl{font-size:10px;color:var(--muted);margin-top:1px;}
+
+/* GAUGES */
+.gauge-panel .pb{padding:8px 12px;}
+.grow{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;}
+.glbl{font-size:12px;font-weight:600;}
+.gsc{font-family:var(--mono);font-size:12px;font-weight:700;}
+.gbar{height:7px;background:var(--border);border-radius:4px;overflow:hidden;margin-bottom:8px;}
+.gfill{height:100%;border-radius:4px;transition:width .5s cubic-bezier(.4,0,.2,1);}
+
+/* INSIGHT */
+.insight-panel .pb{padding:8px 12px;}
+.ibox{background:#eff6ff;border:1px solid #bfdbfe;border-left:3px solid var(--blue);border-radius:6px;padding:9px 11px;font-size:12px;line-height:1.65;color:#1e40af;}
+.ibox b{color:#1d4ed8;}
+
+/* GUIDE */
+.guide-panel{flex:1;min-height:0;overflow:hidden;}
+.guide-panel .pb{overflow-y:auto;height:100%;font-size:11.5px;line-height:1.75;color:var(--muted);}
+.g-section{margin-bottom:9px;}
+.g-section b{color:var(--text);display:block;margin-bottom:2px;}
+
+/* FOOTER */
+footer{background:var(--surface);border-top:1px solid var(--border);padding:5px 20px;font-size:10.5px;color:var(--muted);display:flex;gap:16px;align-items:center;flex-shrink:0;height:32px;}
+.fdot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="h-icon">🌡️</div>
+  <div>
+    <div class="h-title">도시 온도 시뮬레이터 (Urban Heat Island Simulator)</div>
+    <div class="h-sub">도시 구성 요소 변화에 따른 열섬 현상 및 기온 변화 실시간 예측</div>
+  </div>
+  <div class="h-badge">LIVE SIMULATION</div>
+</header>
+
+<div class="main">
+
+  <!-- ══ LEFT ══ -->
+  <div class="left-col">
+
+    <!-- Sliders -->
+    <div class="panel sliders-panel">
+      <div class="ph"><div class="dot" style="background:var(--teal)"></div>파라미터 조정</div>
+      <div class="pb">
+        <div class="sg sg-park">
+          <div class="sg-top"><span class="sg-name">🌿 공원·녹지 면적 비율</span><span class="sg-val" id="parkVal">15%</span></div>
+          <div class="sg-desc">증발냉각(Evapotranspiration)으로 주변 기온 하강. 알베도 ~0.25.</div>
+          <input type="range" id="parkSlider" min="0" max="50" value="15">
+        </div>
+        <div class="sg sg-asphalt">
+          <div class="sg-top"><span class="sg-name">🏗️ 불투수면(아스팔트) 비율</span><span class="sg-val" id="asphaltVal">60%</span></div>
+          <div class="sg-desc">알베도 ~0.05, 태양복사 95% 흡수 → 열로 방출.</div>
+          <input type="range" id="asphaltSlider" min="10" max="95" value="60">
+        </div>
+        <div class="sg sg-density">
+          <div class="sg-top"><span class="sg-name">🏢 건물 밀도 (용적률)</span><span class="sg-val" id="densityVal">300%</span></div>
+          <div class="sg-desc">도시 협곡 효과(Urban Canyon): 장파복사 흡수·재방출 증가.</div>
+          <input type="range" id="densitySlider" min="100" max="600" value="300" step="10">
+        </div>
+        <div class="sg sg-albedo">
+          <div class="sg-top"><span class="sg-name">☀️ 쿨루프·반사 포장 비율</span><span class="sg-val" id="albedoVal">10%</span></div>
+          <div class="sg-desc">알베도 ~0.6으로 향상, 태양복사 반사량 증가.</div>
+          <input type="range" id="albedoSlider" min="0" max="80" value="10">
+        </div>
+        <button class="reset-btn" onclick="resetAll()">↺ 기본값 초기화</button>
+      </div>
+    </div>
+
+    <!-- Formula -->
+    <div class="panel formula-panel">
+      <div class="ph"><div class="dot" style="background:var(--amber)"></div>계산 공식</div>
+      <div class="pb">
+        <div class="formula-tabs">
+          <button class="ftab active" onclick="showTab('t-uhi',this)">UHI 강도</button>
+          <button class="ftab" onclick="showTab('t-comfort',this)">쾌적성</button>
+          <button class="ftab" onclick="showTab('t-eco',this)">생태계</button>
+        </div>
+
+        <div id="t-uhi" class="ftab-content show">
+          <div class="fbox">
+            <div class="fexpr">UHI = 6.0 − 0.115×(Park−15)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ 0.032×(Asphalt−60)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ 0.0045×(Density−300)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;− 0.055×(Albedo−10)</div>
+            <div class="fdesc">기준 Base UHI = <b>6.0°C</b> (서울 여름 평균 열섬 강도)</div>
+          </div>
+          <div class="frow"><span class="fkey">−0.115/1%</span>공원 증가 → 기온 하락 (Oke 1987)</div>
+          <div class="frow"><span class="fkey">+0.032/1%</span>아스팔트 증가 → 기온 상승</div>
+          <div class="frow"><span class="fkey">+0.0045/10%</span>용적률 증가 → 협곡 효과</div>
+          <div class="frow"><span class="fkey">−0.055/1%</span>쿨루프 증가 → 반사 냉각 (EPA 2008)</div>
+        </div>
+
+        <div id="t-comfort" class="ftab-content">
+          <div class="fbox">
+            <div class="fexpr">Comfort = 80 − UHI×4 + Park×0.8</div>
+            <div class="fdesc">범위: 0–100점</div>
+          </div>
+          <div class="frow"><span class="fkey">60점 이상</span>쾌적 — 열스트레스 낮음</div>
+          <div class="frow"><span class="fkey">35–60점</span>보통 — 건강 영향 우려</div>
+          <div class="frow"><span class="fkey">35점 미만</span>불쾌 — 온열질환 위험</div>
+        </div>
+
+        <div id="t-eco" class="ftab-content">
+          <div class="fbox">
+            <div class="fexpr">Eco = Park×1.8 − (Asphalt−20)×0.3</div>
+            <div class="fdesc">범위: 0–100점</div>
+          </div>
+          <div class="frow"><span class="fkey">70점 이상</span>건강 — 생물다양성 양호</div>
+          <div class="frow"><span class="fkey">40–70점</span>보통 — 녹지 확충 권장</div>
+          <div class="frow"><span class="fkey">40점 미만</span>취약 — 생태계 복원 필요</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ MID ══ -->
+  <div class="mid-col">
+    <div class="panel thermal-panel">
+      <div class="ph"><div class="dot" style="background:var(--red)"></div>도심 열분포 시각화 (Thermal Map)</div>
+      <div class="pb" style="padding:8px 10px">
+        <canvas id="thermalCanvas"></canvas>
+        <div class="zone-bar">
+          <span>농촌</span><span>교외①</span><span>교외②</span><span>주거지</span>
+          <span>🔴 도심</span>
+          <span>주거지</span><span>교외②</span><span>교외①</span><span>농촌</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel chart-panel">
+      <div class="ph"><div class="dot" style="background:var(--teal)"></div>도시–농촌 기온 분포 프로파일</div>
+      <div class="pb" style="padding:8px 10px;">
+        <div class="chart-wrap"><canvas id="tempChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ RIGHT ══ -->
+  <div class="right-col">
+    <!-- Big num -->
+    <div class="panel big-panel" style="flex-shrink:0">
+      <div class="ph"><div class="dot" style="background:var(--red)"></div>기본값 대비 온도 변화</div>
+      <div class="pb">
+        <div class="big-num" id="bigTemp">+0.0</div>
+        <div class="big-unit">°C 기온 변화 (기본값 대비)</div>
+        <div class="big-lbl" id="bigLbl">현재 설정값 기준</div>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="panel kpi-panel" style="flex-shrink:0">
+      <div class="ph"><div class="dot" style="background:var(--amber)"></div>주요 지표</div>
+      <div class="pb">
+        <div class="kgrid">
+          <div class="kbox"><div class="kval" id="peakTemp" style="color:var(--red)">35.2°C</div><div class="klbl">도심 최고 온도</div></div>
+          <div class="kbox"><div class="kval" id="uhiVal" style="color:var(--amber)">6.0°C</div><div class="klbl">UHI 강도</div></div>
+          <div class="kbox"><div class="kval" id="carbonVal" style="color:var(--green)">+0%</div><div class="klbl">탄소 격리 효과</div></div>
+          <div class="kbox"><div class="kval" id="energyVal" style="color:var(--blue)">+0%</div><div class="klbl">냉방 에너지 절감</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gauges -->
+    <div class="panel gauge-panel" style="flex-shrink:0">
+      <div class="ph"><div class="dot" style="background:var(--green)"></div>환경 지수</div>
+      <div class="pb">
+        <div class="grow"><span class="glbl">🌡️ 열쾌적성 지수</span><span class="gsc" id="comfortSc" style="color:var(--red)">42/100</span></div>
+        <div class="gbar"><div class="gfill" id="comfortBar" style="width:42%;background:var(--red)"></div></div>
+        <div class="grow"><span class="glbl">🌿 생태계 건강 지수</span><span class="gsc" id="ecoSc" style="color:var(--amber)">38/100</span></div>
+        <div class="gbar"><div class="gfill" id="ecoBar" style="width:38%;background:var(--amber)"></div></div>
+      </div>
+    </div>
+
+    <!-- Insight -->
+    <div class="panel insight-panel" style="flex-shrink:0">
+      <div class="ph"><div class="dot" style="background:var(--blue)"></div>인사이트</div>
+      <div class="pb"><div class="ibox" id="insightBox">슬라이더를 조정하면 실시간 분석이 표시됩니다.</div></div>
+    </div>
+
+    <!-- Guide -->
+    <div class="panel guide-panel">
+      <div class="ph"><div class="dot" style="background:var(--muted)"></div>해석 가이드</div>
+      <div class="pb">
+        <div class="g-section"><b>UHI 강도 해석</b>
+          <div>• <span style="color:var(--green)">3°C 미만</span>: 양호 (쾌적)</div>
+          <div>• <span style="color:var(--amber)">3–6°C</span>: 주의 (건강 우려)</div>
+          <div>• <span style="color:var(--red)">6°C 초과</span>: 심각 (온열질환)</div>
+        </div>
+        <div class="g-section"><b>국내 도시 기준</b>
+          <div>• 서울 도심: 여름 평균 6~8°C</div>
+          <div>• 대구: 전국 최고 8°C 이상</div>
+          <div>• 강릉·춘천: 상대적 낮음 3~5°C</div>
+        </div>
+        <div class="g-section"><b>1°C 상승의 영향</b>
+          <div>• 냉방 전력 소비 +3~8% 증가</div>
+          <div>• 온열질환 사망률 +2.8% 증가</div>
+          <div>• 오존 농도 +2~5% 상승</div>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted)">📚 Oke(1987), EPA(2008), Bowler et al.(2010)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="fdot"></div>
+  <span>기준 외곽 기온: 28.0°C (서울 여름 평균)</span>
+  <span>·</span><span>모델: UHI Thermal Balance Model (Oke 1987 기반)</span>
+  <span>·</span><span>EPA Cool Surfaces Program · IPCC AR6</span>
+</footer>
+
+<script>
+function showTab(id, btn) {
+  document.querySelectorAll('.ftab-content').forEach(e=>e.classList.remove('show'));
+  document.querySelectorAll('.ftab').forEach(e=>e.classList.remove('active'));
+  document.getElementById(id).classList.add('show');
+  btn.classList.add('active');
+}
+
+const ZONES=[
+  {name:'농촌',d:0},{name:'교외①',d:0.7},{name:'교외②',d:1.4},
+  {name:'주거지',d:2.5},{name:'상업',d:4.0},{name:'도심',d:6.0},
+  {name:'상업',d:4.0},{name:'주거지',d:2.5},{name:'교외②',d:1.4},
+  {name:'교외①',d:0.7},{name:'농촌',d:0}
+];
+const BASE=28.0;
+let S={park:15,asphalt:60,density:300,albedo:10};
+
+function calcUHI(s){
+  return 6.0-0.115*(s.park-15)+0.032*(s.asphalt-60)+0.0045*(s.density-300)-0.055*(s.albedo-10);
+}
+function tColor(r){
+  const stops=[[0,[100,180,240]],[.25,[80,200,160]],[.5,[240,220,60]],[.75,[240,140,30]],[1,[220,40,40]]];
+  let lo=stops[0],hi=stops[stops.length-1];
+  for(let i=0;i<stops.length-1;i++){if(r>=stops[i][0]&&r<=stops[i+1][0]){lo=stops[i];hi=stops[i+1];break;}}
+  const t=(r-lo[0])/(hi[0]-lo[0]+1e-9);
+  return `rgb(${Math.round(lo[1][0]+(hi[1][0]-lo[1][0])*t)},${Math.round(lo[1][1]+(hi[1][1]-lo[1][1])*t)},${Math.round(lo[1][2]+(hi[1][2]-lo[1][2])*t)})`;
+}
+
+const cv=document.getElementById('thermalCanvas'),ctx=cv.getContext('2d');
+function drawThermal(){
+  const uhi=calcUHI(S);
+  const W=cv.offsetWidth||600,H=cv.offsetHeight||185;
+  cv.width=W*devicePixelRatio;cv.height=H*devicePixelRatio;
+  ctx.scale(devicePixelRatio,devicePixelRatio);
+  const temps=ZONES.map(z=>BASE+z.d*(uhi/6));
+  const mn=Math.min(...temps)-.2,mx=Math.max(...temps)+.2;
+  const zW=W/ZONES.length;
+  ZONES.forEach((z,i)=>{
+    const t=temps[i],r=(t-mn)/(mx-mn);
+    const cA=tColor(r),cB=i<ZONES.length-1?tColor((temps[i+1]-mn)/(mx-mn)):cA;
+    const hR=0.2+(t-BASE)/(uhi+2)*.72,barH=Math.max(10,H*hR),y=H-barH;
+    const g=ctx.createLinearGradient(i*zW,0,(i+1)*zW,0);
+    g.addColorStop(0,cA);g.addColorStop(1,cB);
+    ctx.fillStyle=g;ctx.fillRect(i*zW,y,zW+1,barH);
+    const gw=ctx.createLinearGradient(0,y,0,y+10);
+    gw.addColorStop(0,cA.replace('rgb','rgba').replace(')',',0.7)'));
+    gw.addColorStop(1,'transparent');
+    ctx.fillStyle=gw;ctx.fillRect(i*zW,y-4,zW+1,14);
+    if(i===5){
+      ctx.fillStyle='rgba(255,255,255,.88)';ctx.fillRect(i*zW+zW/2-28,y+5,56,20);
+      ctx.fillStyle='#1e293b';ctx.font='bold 11px "Source Code Pro",monospace';
+      ctx.textAlign='center';ctx.fillText(t.toFixed(1)+'°C',i*zW+zW/2,y+18);
+    }
+  });
+  const top=ctx.createLinearGradient(0,0,0,22);top.addColorStop(0,'rgba(248,250,252,.75)');top.addColorStop(1,'transparent');
+  ctx.fillStyle=top;ctx.fillRect(0,0,W,22);
+  ctx.font='9.5px "Source Code Pro",monospace';
+  ctx.fillStyle='#64748b';ctx.textAlign='left';ctx.fillText('최저 '+temps[0].toFixed(1)+'°C',4,13);
+  ctx.textAlign='right';ctx.fillStyle='#dc2626';ctx.fillText('최고 '+temps[5].toFixed(1)+'°C',W-4,13);
+}
+
+const chCtx=document.getElementById('tempChart').getContext('2d');
+const chart=new Chart(chCtx,{
+  type:'line',
+  data:{labels:ZONES.map(z=>z.name),datasets:[{
+    data:[],borderColor:'#0891b2',backgroundColor:'rgba(8,145,178,.08)',
+    borderWidth:2.5,pointRadius:3.5,pointBackgroundColor:'#0891b2',
+    pointBorderColor:'#fff',pointBorderWidth:1.5,tension:0.4,fill:true
+  }]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},
+    tooltip:{callbacks:{label:c=>` ${c.parsed.y.toFixed(1)}°C`}}},
+    scales:{
+      x:{ticks:{color:'#64748b',font:{size:10,family:'Noto Sans KR'}},grid:{color:'#f1f5f9'}},
+      y:{ticks:{color:'#64748b',font:{size:10,family:'Source Code Pro'},callback:v=>v+'°C'},grid:{color:'#f1f5f9'}}
+    }}
+});
+
+function update(){
+  const uhi=calcUHI(S),temps=ZONES.map(z=>BASE+z.d*(uhi/6));
+  const peak=BASE+uhi,delta=uhi-6;
+  const bigEl=document.getElementById('bigTemp');
+  bigEl.textContent=(delta>=0?'+':'')+delta.toFixed(1);
+  bigEl.style.color=delta>.5?'#dc2626':delta<-.5?'#059669':'#d97706';
+  document.getElementById('bigLbl').textContent=delta>.5?'기본값 대비 온도 상승':delta<-.5?'기본값 대비 온도 하락':'기본값과 유사';
+  document.getElementById('peakTemp').textContent=peak.toFixed(1)+'°C';
+  document.getElementById('uhiVal').textContent=uhi.toFixed(1)+'°C';
+  const carbon=Math.round((S.park-15)*1.2);
+  document.getElementById('carbonVal').textContent=(carbon>=0?'+':'')+carbon+'%';
+  const energy=Math.round((6-uhi)*2.8+(S.albedo-10)*.4);
+  document.getElementById('energyVal').textContent=(energy>=0?'+':'')+energy+'%';
+  const comfort=Math.max(0,Math.min(100,Math.round(80-uhi*4+S.park*.8)));
+  const eco=Math.max(0,Math.min(100,Math.round(S.park*1.8-(S.asphalt-20)*.3)));
+  const cc=comfort>60?'#059669':comfort>35?'#d97706':'#dc2626';
+  const ec=eco>70?'#059669':eco>40?'#d97706':'#dc2626';
+  document.getElementById('comfortSc').textContent=comfort+'/100';document.getElementById('comfortSc').style.color=cc;
+  document.getElementById('ecoSc').textContent=eco+'/100';document.getElementById('ecoSc').style.color=ec;
+  document.getElementById('comfortBar').style.width=comfort+'%';document.getElementById('comfortBar').style.background=cc;
+  document.getElementById('ecoBar').style.width=eco+'%';document.getElementById('ecoBar').style.background=ec;
+  let ins;
+  if(uhi>8)ins=`⚠️ 도심 열스트레스 <b>위험</b>! 공원 <b>${Math.round((uhi-4.5)/.115)}%</b> 확대 권장.`;
+  else if(uhi<3.5)ins=`✅ 우수! 냉방 에너지 <b>${Math.abs(energy)}%</b> 절감, 온열질환 위험 크게 감소.`;
+  else if(S.albedo<20)ins=`💡 쿨루프 <b>20%</b> 이상 적용 시 약 <b>0.55°C</b> 추가 냉각 효과.`;
+  else ins=`📊 공원 <b>10%</b> 추가 → 기온 약 <b>1.15°C</b> 하락. 나무 1,000그루 ≈ 에어컨 500대 효과.`;
+  document.getElementById('insightBox').innerHTML=ins;
+  chart.data.datasets[0].data=temps;
+  chart.options.scales.y.min=Math.floor(Math.min(...temps)-1);
+  chart.options.scales.y.max=Math.ceil(Math.max(...temps)+1);
+  chart.update('none');drawThermal();
+}
+
+function wire(sId,vId,key,unit){
+  const s=document.getElementById(sId),v=document.getElementById(vId);
+  s.addEventListener('input',()=>{S[key]=+s.value;v.textContent=s.value+unit;update();});
+}
+wire('parkSlider','parkVal','park','%');
+wire('asphaltSlider','asphaltVal','asphalt','%');
+wire('densitySlider','densityVal','density','%');
+wire('albedoSlider','albedoVal','albedo','%');
+
+function resetAll(){
+  S={park:15,asphalt:60,density:300,albedo:10};
+  [{id:'parkSlider',vId:'parkVal',val:15,u:'%'},{id:'asphaltSlider',vId:'asphaltVal',val:60,u:'%'},
+   {id:'densitySlider',vId:'densityVal',val:300,u:'%'},{id:'albedoSlider',vId:'albedoVal',val:10,u:'%'}]
+  .forEach(d=>{document.getElementById(d.id).value=d.val;document.getElementById(d.vId).textContent=d.val+d.u;});
+  update();
+}
+window.addEventListener('resize',()=>{drawThermal();});
+update();
+</script>
+</body>
+</html>
